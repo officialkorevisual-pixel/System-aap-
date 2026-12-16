@@ -1,0 +1,105 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Create Android project
+        run: |
+          set -e
+          mkdir -p app/src/main/assets app/src/main/java/com/rudra/system app/src/main/res/drawable
+          cp "$(ls *.html | head -n1)" app/src/main/assets/index.html
+          echo "MIIEMwIBAzCCA+kGCSqGSIb3DQEHAaCCA9oEggPWMIID0jCCAnIGCSqGSIb3DQEHBqCCAmMwggJfAgEAMIICWAYJKoZIhvcNAQcBMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAg9tG9LMbpkhAICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEJZagjbpLf5J7SeC9q95KBKAggHwVaKepyaXxX9a+lykQp/0lLzxTHAPgWmDEXptqrJ6A1Fi9D0YbiLGAjBAUnslXFWdBeV6yCjXgoxUFBz5YALzPZ6JDyj5uofzCK+0i9TPQtkYNjIkb/yxsDl5PpemDMxeir9rdm2ZqVbp1YShehtVLUfse0rtoxj5HdFKREdleVqxvHoQ5R+1tmrT5CgZQQj7DBwiF5DI7yJIBW2JfTde0uNqC09qzHbw2buQ7x97pBI/oNWt3g+DzUhO/jZ3duhca/n6pBU+iH4FlONJRjPgC8UcAbqk127yldFu+MDpOk0ZKiS2NkpcRoahKFzN3WgimIKrvwt8GjCmHOhjNgblAOzI38OFurzRlV7sXlrA4wn9kuaZrcJkIi3s3+hTnIthB4n8oxehkCmXEtmveEWmiy7RVP34vuDZFmcrVloSvsJF8XcwrFZFh3t9+2gFk+ThXtEqA6JusTm+JlTJbzCt0eRfeiGrfcQXjAgYTg52nu4UYzavy6V0FYiIOVndDQpBK1VXAXQSgCBRvrk7ZFM70a9eIrcx/OoOv2tCQJ1Xgoz8RRicmp05KacG1ZcXErqWSnkK1aKIE9PkSiM5x11NygLWHN3QkQXaKqamaKLQjK1a38vPyCQmuYeJi1JU06HjAiFiFi85TvLz/4IZQhT+JTCCAVgGCSqGSIb3DQEHAaCCAUkEggFFMIIBQTCCAT0GCyqGSIb3DQEMCgECoIHvMIHsMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAhGoRc/zmCONwICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEENJTBMuLT9rNVUlLx9qLj6kEgZDr7/mgges8vUcXoGsyGRRzOfIdbRN6ZQTWcI1IlSFMihXg4USbGclUkfIQAjiiUCYYlQnk+nwqYXOV1nhl5OTxDEu28LAuGRukX6cr7Ow7Akya20/CF34k8L6iDZHJVauigHAkGraGXy4/c6/A5x8RtiQsU57w1+pwmRMje9SXeb6fXjbgDokslpfSASSdyP8xPDAVBgkqhkiG9w0BCRQxCB4GAGsAZQB5MCMGCSqGSIb3DQEJFTEWBBQigUBzxjS9jCviyRe94XbDnIY8HTBBMDEwDQYJYIZIAWUDBAIBBQAEINkM4KW8OK49j+QSJ0bXwrW//sBBL+kGyoOGpZlVf8SMBAg5MqSNRoXPlAICCAA=" | base64 -d > app/ks.p12
+          python3 - <<'EOF'
+          import re,base64
+          s=open('app/src/main/assets/index.html',encoding='utf-8').read()
+          m=re.search(r"var LOGO='data:image/(png|jpeg|webp);base64,([^']+)'",s)
+          d='app/src/main/res/drawable/'
+          if m:
+              open(d+'icon.'+m[1].replace('jpeg','jpg'),'wb').write(base64.b64decode(m[2]))
+          else:
+              open(d+'icon.xml','w').write('<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#101828"/></shape>')
+          EOF
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.rudra.system'
+            compileSdk 35
+            defaultConfig {
+              applicationId 'com.rudra.system'
+              minSdk 24
+              targetSdk 34
+              versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+              versionName '1.0'
+            }
+            signingConfigs { debug { storeFile file('ks.p12'); storePassword 'android'; keyAlias 'key'; keyPassword 'android' } }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="System" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/rudra/system/MainActivity.java <<'EOF'
+          package com.rudra.system;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.*;
+          
+          public class MainActivity extends Activity {
+            private ValueCallback<Uri[]> pick;
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.setWebViewClient(new WebViewClient());
+              w.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                  if (pick != null) pick.onReceiveValue(null);
+                  pick = cb;
+                  try { startActivityForResult(p.createIntent(), 1); }
+                  catch (Exception e) { pick = null; return false; }
+                  return true;
+                }
+              });
+              setContentView(w);
+              w.loadUrl("file:///android_asset/index.html");
+            }
+            @Override protected void onActivityResult(int req, int res, Intent data) {
+              if (req == 1 && pick != null) {
+                pick.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+                pick = null;
+              }
+            }
+          }
+          EOF
+      - name: Build
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: System-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          
