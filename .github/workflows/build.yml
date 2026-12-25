@@ -20,15 +20,19 @@ jobs:
           mkdir -p app/src/main/assets app/src/main/java/com/rudra/system app/src/main/res/drawable
           cp "$(ls *.html | head -n1)" app/src/main/assets/index.html
           echo "MIIEMwIBAzCCA+kGCSqGSIb3DQEHAaCCA9oEggPWMIID0jCCAnIGCSqGSIb3DQEHBqCCAmMwggJfAgEAMIICWAYJKoZIhvcNAQcBMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAg9tG9LMbpkhAICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEJZagjbpLf5J7SeC9q95KBKAggHwVaKepyaXxX9a+lykQp/0lLzxTHAPgWmDEXptqrJ6A1Fi9D0YbiLGAjBAUnslXFWdBeV6yCjXgoxUFBz5YALzPZ6JDyj5uofzCK+0i9TPQtkYNjIkb/yxsDl5PpemDMxeir9rdm2ZqVbp1YShehtVLUfse0rtoxj5HdFKREdleVqxvHoQ5R+1tmrT5CgZQQj7DBwiF5DI7yJIBW2JfTde0uNqC09qzHbw2buQ7x97pBI/oNWt3g+DzUhO/jZ3duhca/n6pBU+iH4FlONJRjPgC8UcAbqk127yldFu+MDpOk0ZKiS2NkpcRoahKFzN3WgimIKrvwt8GjCmHOhjNgblAOzI38OFurzRlV7sXlrA4wn9kuaZrcJkIi3s3+hTnIthB4n8oxehkCmXEtmveEWmiy7RVP34vuDZFmcrVloSvsJF8XcwrFZFh3t9+2gFk+ThXtEqA6JusTm+JlTJbzCt0eRfeiGrfcQXjAgYTg52nu4UYzavy6V0FYiIOVndDQpBK1VXAXQSgCBRvrk7ZFM70a9eIrcx/OoOv2tCQJ1Xgoz8RRicmp05KacG1ZcXErqWSnkK1aKIE9PkSiM5x11NygLWHN3QkQXaKqamaKLQjK1a38vPyCQmuYeJi1JU06HjAiFiFi85TvLz/4IZQhT+JTCCAVgGCSqGSIb3DQEHAaCCAUkEggFFMIIBQTCCAT0GCyqGSIb3DQEMCgECoIHvMIHsMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAhGoRc/zmCONwICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEENJTBMuLT9rNVUlLx9qLj6kEgZDr7/mgges8vUcXoGsyGRRzOfIdbRN6ZQTWcI1IlSFMihXg4USbGclUkfIQAjiiUCYYlQnk+nwqYXOV1nhl5OTxDEu28LAuGRukX6cr7Ow7Akya20/CF34k8L6iDZHJVauigHAkGraGXy4/c6/A5x8RtiQsU57w1+pwmRMje9SXeb6fXjbgDokslpfSASSdyP8xPDAVBgkqhkiG9w0BCRQxCB4GAGsAZQB5MCMGCSqGSIb3DQEJFTEWBBQigUBzxjS9jCviyRe94XbDnIY8HTBBMDEwDQYJYIZIAWUDBAIBBQAEINkM4KW8OK49j+QSJ0bXwrW//sBBL+kGyoOGpZlVf8SMBAg5MqSNRoXPlAICCAA=" | base64 -d > app/ks.p12
+          cp icon.png app/src/main/res/drawable/icon.png
           python3 - <<'EOF'
-          import re,base64
-          s=open('app/src/main/assets/index.html',encoding='utf-8').read()
-          m=re.search(r"var LOGO='data:image/(png|jpeg|webp);base64,([^']+)'",s)
-          d='app/src/main/res/drawable/'
-          if m:
-              open(d+'icon.'+m[1].replace('jpeg','jpg'),'wb').write(base64.b64decode(m[2]))
-          else:
-              open(d+'icon.xml','w').write('<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#101828"/></shape>')
+          p='app/src/main/assets/index.html'
+          s=open(p,encoding='utf-8',errors='surrogateescape').read()
+          shim="""<script>(function(){if(!window.AndroidNotify)return;var n=function(){return Promise.resolve();};
+          window.Capacitor={isNativePlatform:function(){return true;},Plugins:{LocalNotifications:{
+          requestPermissions:n,registerActionTypes:n,addListener:n,
+          getPending:function(){return Promise.resolve({notifications:[{id:0}]});},
+          cancel:function(){AndroidNotify.clear();return Promise.resolve();},
+          schedule:function(o){AndroidNotify.schedule(JSON.stringify(o.notifications.map(function(x){return {id:x.id,title:x.title,body:x.body,at:+x.schedule.at};})));return Promise.resolve();}
+          }}};})();</script>"""
+          s=s.replace('<head>','<head>'+shim,1)
+          open(p,'w',encoding='utf-8',errors='surrogateescape').write(s)
           EOF
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -53,10 +57,14 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+            <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
             <application android:label="System" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
+              <receiver android:name=".Notify" android:exported="false"/>
             </application>
           </manifest>
           EOF
@@ -76,6 +84,9 @@ jobs:
               w.getSettings().setJavaScriptEnabled(true);
               w.getSettings().setDomStorageEnabled(true);
               w.setWebViewClient(new WebViewClient());
+              w.addJavascriptInterface(new Bridge(getApplicationContext()), "AndroidNotify");
+              if (android.os.Build.VERSION.SDK_INT >= 33)
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
               w.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                   if (pick != null) pick.onReceiveValue(null);
@@ -93,6 +104,77 @@ jobs:
                 pick.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
                 pick = null;
               }
+            }
+          }
+          EOF
+          cat > app/src/main/java/com/rudra/system/Bridge.java <<'EOF'
+          package com.rudra.system;
+          import android.app.*;
+          import android.content.*;
+          import android.os.Build;
+          import android.webkit.JavascriptInterface;
+          import org.json.*;
+
+          public class Bridge {
+            private final Context c;
+            Bridge(Context c) { this.c = c; }
+
+            private PendingIntent alarm(int id, String title, String body) {
+              Intent i = new Intent(c, Notify.class).putExtra("id", id).putExtra("title", title).putExtra("body", body);
+              return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            }
+
+            @JavascriptInterface public synchronized void clear() {
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              SharedPreferences p = c.getSharedPreferences("alarms", Context.MODE_PRIVATE);
+              for (String id : p.getString("ids", "").split(","))
+                if (!id.isEmpty()) am.cancel(alarm(Integer.parseInt(id), "", ""));
+              p.edit().remove("ids").apply();
+            }
+
+            @JavascriptInterface public synchronized void schedule(String json) {
+              clear();
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              StringBuilder ids = new StringBuilder();
+              try {
+                JSONArray a = new JSONArray(json);
+                for (int n = 0; n < a.length(); n++) {
+                  JSONObject o = a.getJSONObject(n);
+                  int id = o.getInt("id");
+                  PendingIntent pi = alarm(id, o.getString("title"), o.getString("body"));
+                  long at = o.getLong("at");
+                  if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                  else
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                  ids.append(id).append(',');
+                }
+              } catch (JSONException e) { android.util.Log.e("System", "alarms", e); }
+              c.getSharedPreferences("alarms", Context.MODE_PRIVATE).edit().putString("ids", ids.toString()).apply();
+            }
+          }
+          EOF
+          cat > app/src/main/java/com/rudra/system/Notify.java <<'EOF'
+          package com.rudra.system;
+          import android.app.*;
+          import android.content.*;
+          import android.os.Build;
+
+          public class Notify extends BroadcastReceiver {
+            @Override public void onReceive(Context c, Intent i) {
+              NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+              Notification.Builder b;
+              if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel("system", "System alerts", NotificationManager.IMPORTANCE_HIGH));
+                b = new Notification.Builder(c, "system");
+              } else b = new Notification.Builder(c);
+              PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+              b.setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(i.getStringExtra("title"))
+                .setContentText(i.getStringExtra("body"))
+                .setContentIntent(open)
+                .setAutoCancel(true);
+              nm.notify(i.getIntExtra("id", 1), b.build());
             }
           }
           EOF
