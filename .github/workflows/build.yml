@@ -21,6 +21,7 @@ jobs:
           cp "$(ls *.html | head -n1)" app/src/main/assets/index.html
           echo "MIIEMwIBAzCCA+kGCSqGSIb3DQEHAaCCA9oEggPWMIID0jCCAnIGCSqGSIb3DQEHBqCCAmMwggJfAgEAMIICWAYJKoZIhvcNAQcBMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAg9tG9LMbpkhAICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEJZagjbpLf5J7SeC9q95KBKAggHwVaKepyaXxX9a+lykQp/0lLzxTHAPgWmDEXptqrJ6A1Fi9D0YbiLGAjBAUnslXFWdBeV6yCjXgoxUFBz5YALzPZ6JDyj5uofzCK+0i9TPQtkYNjIkb/yxsDl5PpemDMxeir9rdm2ZqVbp1YShehtVLUfse0rtoxj5HdFKREdleVqxvHoQ5R+1tmrT5CgZQQj7DBwiF5DI7yJIBW2JfTde0uNqC09qzHbw2buQ7x97pBI/oNWt3g+DzUhO/jZ3duhca/n6pBU+iH4FlONJRjPgC8UcAbqk127yldFu+MDpOk0ZKiS2NkpcRoahKFzN3WgimIKrvwt8GjCmHOhjNgblAOzI38OFurzRlV7sXlrA4wn9kuaZrcJkIi3s3+hTnIthB4n8oxehkCmXEtmveEWmiy7RVP34vuDZFmcrVloSvsJF8XcwrFZFh3t9+2gFk+ThXtEqA6JusTm+JlTJbzCt0eRfeiGrfcQXjAgYTg52nu4UYzavy6V0FYiIOVndDQpBK1VXAXQSgCBRvrk7ZFM70a9eIrcx/OoOv2tCQJ1Xgoz8RRicmp05KacG1ZcXErqWSnkK1aKIE9PkSiM5x11NygLWHN3QkQXaKqamaKLQjK1a38vPyCQmuYeJi1JU06HjAiFiFi85TvLz/4IZQhT+JTCCAVgGCSqGSIb3DQEHAaCCAUkEggFFMIIBQTCCAT0GCyqGSIb3DQEMCgECoIHvMIHsMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAhGoRc/zmCONwICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEENJTBMuLT9rNVUlLx9qLj6kEgZDr7/mgges8vUcXoGsyGRRzOfIdbRN6ZQTWcI1IlSFMihXg4USbGclUkfIQAjiiUCYYlQnk+nwqYXOV1nhl5OTxDEu28LAuGRukX6cr7Ow7Akya20/CF34k8L6iDZHJVauigHAkGraGXy4/c6/A5x8RtiQsU57w1+pwmRMje9SXeb6fXjbgDokslpfSASSdyP8xPDAVBgkqhkiG9w0BCRQxCB4GAGsAZQB5MCMGCSqGSIb3DQEJFTEWBBQigUBzxjS9jCviyRe94XbDnIY8HTBBMDEwDQYJYIZIAWUDBAIBBQAEINkM4KW8OK49j+QSJ0bXwrW//sBBL+kGyoOGpZlVf8SMBAg5MqSNRoXPlAICCAA=" | base64 -d > app/ks.p12
           cp icon.png app/src/main/res/drawable/icon.png
+          unzip -o widget.zip -d app/src/main
           python3 - <<'EOF'
           p='app/src/main/assets/index.html'
           s=open(p,encoding='utf-8',errors='surrogateescape').read()
@@ -61,10 +62,19 @@ jobs:
             <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
             <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
             <application android:label="System" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
               <receiver android:name=".Notify" android:exported="false"/>
+              <receiver android:name=".SliderWidget" android:label="System Quests" android:exported="false">
+                <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+                <meta-data android:name="android.appwidget.provider" android:resource="@xml/slider_info"/>
+              </receiver>
+              <receiver android:name=".LogoWidget" android:label="System Logo" android:exported="false">
+                <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+                <meta-data android:name="android.appwidget.provider" android:resource="@xml/logo_info"/>
+              </receiver>
+              <service android:name=".ListService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS"/>
             </application>
           </manifest>
           EOF
@@ -123,6 +133,8 @@ jobs:
               Intent i = new Intent(c, Notify.class).putExtra("id", id).putExtra("title", title).putExtra("body", body);
               return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             }
+
+            @JavascriptInterface public void widget(String json) { Widgets.save(c, json); }
 
             @JavascriptInterface public synchronized void clear() {
               AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
